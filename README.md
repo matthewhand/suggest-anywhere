@@ -1,10 +1,15 @@
 # Suggest Anywhere
 
-<img src="docs/media/suggest-anywhere-mark.svg" width="68" alt="Suggest Anywhere mark: three drafts resolving to a cursor">
-
 ![Illustrated cover for Suggest Anywhere and Firebase AI Logic](docs/media/suggest-anywhere-cover.webp)
 
-Suggest Anywhere is an Android keyboard that turns what’s on screen into something you can say next. Tap **Suggest** to see a few options, open one, and tap **Insert** when you’re ready. The draft goes into the active field for review.
+**Suggest Anywhere brings context-aware AI suggestions to Android apps, even ones that have no AI of their own.** It's a keyboard, so app developers don't have to integrate anything. Open a regular text field, tap **Suggest**, and Firebase AI Logic drafts a few things you could write or ask next.
+
+Turn on optional **Screen Share** and it can use what's on screen before you've typed a word. Reading an article? Get a follow-up question about it. Replying to a message? Get a draft that fits the conversation. Pick a suggestion, adjust it, and tap **Insert** to put it in the field.
+
+## Versions
+
+- **v0.4.0:** Adds editable rewrite pairs and an advanced prompt template, explicit clipboard and selection rewrite modes, and an optional floating keyboard switcher.
+- **[v0.3.22](https://github.com/matthewhand/suggest-anywhere/releases/tag/v0.3.22):** Contest demo and original judge build. The video shows this version; the keyboard controls have since changed.
 
 ## Watch it work
 
@@ -18,9 +23,11 @@ The reply field starts empty. With **Use screen** on, Firebase AI Logic reads th
 
 - **Start from the field or the screen.** Suggest uses text from the eligible field, or starts from a blank field. For visual context, tap **Use screen** and approve Android’s screen-sharing prompt. The next Suggest tap uses a fresh image from that session. Tap **Stop screen sharing** when you’re done.
 - **Choose how many drafts you see.** Set **Suggestion count** to 1–5. The default is three. **Shorter** and **Longer** step through versions that came back with the draft. Changes in length use the versions already in memory.
-- **Steer the writing.** Edit your prompt and switch between recent saved or dictated instructions. In Settings, enable the rewrite controls you want, including Funnier, Socratic, Unusual, or a custom instruction. Tapping a style asks Firebase to rewrite the displayed draft. **Original** brings back the source draft. Repeating the same rewrite of the same text within a preview can reuse its result.
+- **Steer the writing.** Edit your prompt or choose a recent instruction. Advanced settings expose the generation template. Choose one rewrite pair in Settings; both variants come back with the original suggestions, so switching between them does not send another request.
+- **Rewrite text you choose.** Use the separate mode picker to rewrite copied text or a selection. **Use screen** remains a separate, optional source of context in the keyboard.
+- **Open the keyboard picker from the edge.** Enable the optional floating switcher in Settings and approve Android’s overlay permission. Drag it into either edge to tuck it away, then swipe the tab inward to bring it back.
 - **Dictate directly when you want to.** Enable **Show dictation button** to add a separate keyboard mic. Android speech recognition inserts its final transcript verbatim in the original eligible field. This works with cloud suggestions off. Your speech provider may process audio online.
-- **Switch keyboards any time.** Tap the keyboard icon for the Android picker or hold it to switch back to the previously used keyboard when Android allows it.
+- **Switch keyboards any time.** Tap the bubble button to turn the shortcut on or off. Hold it to try switching back to the previous keyboard, with the Android picker as a fallback.
 
 ## Try the developer build
 
@@ -49,7 +56,7 @@ The app does not capture the display on this screen. It can retry once in Fireba
 
 Cloud suggestions start off. A normal Suggest request sends your saved instruction together with bounded field text when available. A blank field sends the instruction for starter drafts. When screen sharing is active, the request sends a fresh display image with the instruction. **Use screen** requests full-display sharing through Android’s consent dialog. Other apps and notifications can be visible. The keyboard samples on demand, holds frames in memory and releases sharing when you or Android stop it.
 
-Style buttons send the current draft and the chosen rewrite instruction. A prompt dictated through **Edit prompt** from the keyboard can start a single text-only suggestion request when the originating field is still eligible. Prompt settings and six recent saved or recognized prompt instructions are stored locally. **Clear history** clears those recents while keeping the active prompt. Direct dictation is separate and the keyboard keeps no transcript history for it.
+The chosen rewrite pair is sent with the original generation request. Selecting a returned variant does not send more text. Clipboard and selected text are read only when you explicitly tap Rewrite. A prompt dictated through **Edit prompt** from the keyboard can start a single text-only suggestion request when the originating field is still eligible. Prompt settings and six recent saved or recognized prompt instructions are stored locally. **Clear history** clears those recents while keeping the active prompt. Direct dictation is separate and the keyboard keeps no transcript history for it.
 
 Password fields, editors marked sensitive or with no personalized learning, and apps disabled in **Suggestion apps** are ineligible for suggestions. **Suggestion apps** controls which editors can receive suggestions. It does not restrict what can appear in a shared display image. **Insert** writes the reviewed draft once and leaves submission to you.
 

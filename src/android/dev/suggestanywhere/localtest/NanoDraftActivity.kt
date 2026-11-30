@@ -10,6 +10,12 @@ import kotlinx.coroutines.*
 
 /** AICore needs this app in the foreground; external app keyboard sessions are unchanged. */
 class NanoDraftActivity : Activity() {
+    private val engine by lazy { FirebaseScreenSuggestions(this) }
+    // Host QA substitutes only the provider calls; activity, routing and consent stay real.
+    internal var draftLocal: suspend (SuggestionInput.FieldText) -> SearchOutcome = { engine.draftOnDevice(it) }
+    internal var draftCloud: suspend (SuggestionInput.FieldText, () -> Boolean) -> SearchOutcome =
+        { input, stillCurrent -> engine.request(input, stillCurrent) }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var pending: Job? = null
     private var foreground = false
@@ -22,7 +28,6 @@ class NanoDraftActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-        val engine = FirebaseScreenSuggestions(this)
         val consent = CloudConsent(this)
         val countSetting = SuggestionCount(this)
         val layout = LinearLayout(this).apply {
@@ -77,8 +82,8 @@ class NanoDraftActivity : Activity() {
                     count = count,
                     allowCloud = { fallback && consent.enabled() },
                     stillCurrent = { foreground },
-                    device = { engine.draftOnDevice(input) },
-                    cloud = { engine.request(input) { foreground && fallback && consent.enabled() } },
+                    device = { draftLocal(input) },
+                    cloud = { draftCloud(input) { foreground && fallback && consent.enabled() } },
                 )
                 when (outcome) {
                     is SearchOutcome.Ready -> {

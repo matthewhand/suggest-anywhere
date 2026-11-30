@@ -9,6 +9,9 @@ internal data class SearchSuggestion(
     val query: String,
     val extendedQuery: String,
     val additionalLonger: List<String> = emptyList(),
+    val pair: RewritePair? = null,
+    val firstVariant: String? = null,
+    val secondVariant: String? = null,
 ) {
     val shortestIndex get() = if (shortQuery == query) 1 else 0
     val longestIndex get() = if (extendedQuery == query) 1 else 2 + additionalLonger.size

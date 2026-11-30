@@ -8,13 +8,13 @@ import android.text.InputType
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Configures rewrite buttons only; the IME decides whether a button tap needs a cloud request. */
+/** Selects one pair; suggestions carry both cached variants from the same cloud batch. */
 class RewriteSettingsActivity : Activity() {
     private val options by lazy { RewriteOptions(this) }
     private val colors by lazy { KeyboardStyle(this) }
@@ -28,15 +28,15 @@ class RewriteSettingsActivity : Activity() {
             setPadding(pad,pad,pad,pad)
         }
         page.addView(TextView(this).apply {
-            text = "Rewrite buttons"; textSize = 24f
+            text = "Rewrite pairs"; textSize = 24f
             androidx.core.view.ViewCompat.setAccessibilityHeading(this,true)
         })
         page.addView(TextView(this).apply {
-            text = "Shorter and Longer use the draft’s existing versions. A style button sends the displayed draft and its instruction to Firebase when you tap it."
+            text = "Choose one pair. Firebase drafts both versions when you request suggestions. Switching between the versions doesn’t send another request."
         })
         rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(rows)
-        page.addView(action("Add custom button") { edit(null) })
+        page.addView(action("+ Add pair") { edit(null) })
         setSettingsContent(ScrollView(this).apply { addView(page) })
         renderRows()
     }
@@ -48,20 +48,27 @@ class RewriteSettingsActivity : Activity() {
 
     private fun renderRows() {
         rows.removeAllViews()
-        for (option in options.all()) {
+        val pairs = options.pairs()
+        val active = options.activePair().id
+        for (pair in pairs) {
             val row = LinearLayout(this)
             rows.addView(row)
-            row.addView(CheckBox(this).apply {
-                text = option.label; isChecked = option.enabled; minHeight = colors.dp(48)
-                setOnCheckedChangeListener { _, checked -> options.enable(option.id, checked) }
-            },LinearLayout.LayoutParams(0, -2, 1f))
-            if (!option.local) row.addView(action("Edit") { edit(option) }.apply {
-                contentDescription = "Edit " + option.label
-            })
+            val name = pair.first.label + " / " + pair.second.label
+            row.addView(RadioButton(this).apply {
+                text = name; isChecked = pair.id == active; minHeight = colors.dp(48)
+                setOnClickListener { options.selectPair(pair.id); renderRows() }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(action("Edit") { edit(pair) }.apply { contentDescription = "Edit $name" })
+            if (pairs.size > 1) row.addView(action("−") {
+                AlertDialog.Builder(this).setMessage("Remove $name?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Remove") { _, _ -> options.removePair(pair.id); renderRows() }
+                    .show()
+            }.apply { contentDescription = "Remove $name" })
         }
     }
 
-    private fun edit(option: RewriteOption?) {
+    private fun edit(pair: RewritePair?) {
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(colors.dp(16),0,colors.dp(16),0)
@@ -81,17 +88,20 @@ class RewriteSettingsActivity : Activity() {
                 form.addView(this)
             }
         }
-        val label = input("Button label", option?.label.orEmpty(), RewriteOptions.LABEL_LIMIT, false)
-        val instruction = input("Rewrite instruction", option?.instruction.orEmpty(), 500, true)
-        val builder = AlertDialog.Builder(this).setTitle(if (option == null) "Add custom button" else "Edit rewrite button")
+        val first = input("First button name", pair?.first?.label.orEmpty(), RewriteOptions.LABEL_LIMIT, false)
+        val firstDirection = input("First direction", pair?.first?.instruction.orEmpty(), 500, true)
+        val second = input("Second button name", pair?.second?.label.orEmpty(), RewriteOptions.LABEL_LIMIT, false)
+        val secondDirection = input("Second direction", pair?.second?.instruction.orEmpty(), 500, true)
+        val dialog = AlertDialog.Builder(this).setTitle(if (pair == null) "Add rewrite pair" else "Edit rewrite pair")
             .setView(ScrollView(this).apply { addView(form) })
-            .setNegativeButton("Cancel", null).setPositiveButton("Save",null)
-        if (option?.custom == true) builder.setNeutralButton("Remove") { _,_ -> options.remove(option.id); renderRows() }
-        val dialog = builder.show()
+            .setNegativeButton("Cancel", null).setPositiveButton("Save",null).show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            if (instruction.text.isBlank()) instruction.error = "Enter a rewrite instruction"
-            else if (!options.save(option?.id,label.text.toString(),instruction.text.toString())) label.error = "Use a short, distinct button label"
-            else { dialog.dismiss(); renderRows() }
+            if (firstDirection.text.isBlank()) firstDirection.error = "Enter a rewrite direction"
+            else if (secondDirection.text.isBlank()) secondDirection.error = "Enter a rewrite direction"
+            else if (!options.savePair(pair?.id, RewriteDirection(first.text.toString(), firstDirection.text.toString()),
+                    RewriteDirection(second.text.toString(), secondDirection.text.toString()))) {
+                second.error = "Use two short, distinct names (up to eight pairs)"
+            } else { dialog.dismiss(); renderRows() }
         }
     }
 }

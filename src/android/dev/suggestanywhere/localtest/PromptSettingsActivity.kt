@@ -36,7 +36,7 @@ class PromptSettingsActivity : Activity() {
             isFocusableInTouchMode = true
         }
         layout.addView(TextView(this).apply {
-            text = "Suggestion prompt"
+            text = "Suggestion steering"
             textSize = 22f
         })
         layout.addView(TextView(this).apply {
@@ -45,7 +45,7 @@ class PromptSettingsActivity : Activity() {
         })
         draft = EditText(this).apply {
             id = DRAFT_ID
-            hint = "Instruction"
+            hint = "What should the keyboard help you write?"
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             filters = arrayOf(InputFilter.LengthFilter(500))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -90,6 +90,7 @@ class PromptSettingsActivity : Activity() {
             if (saved.save(draft.text.toString())) finish()
             else draft.error = "Enter a short instruction or use Reset"
         }
+        button("Advanced prompt") { editAdvanced(saved) }
         button("Cancel") { finish() }
         button("Reset") {
             draft.setText(Instruction.Default.text)
@@ -99,6 +100,42 @@ class PromptSettingsActivity : Activity() {
         button("Keyboard settings") { startActivity(Intent(this, TestSetupActivity::class.java)) }
         setSettingsContent(ScrollView(this).apply { addView(layout) })
         if (state == null) layout.requestFocus()
+    }
+
+    private fun editAdvanced(saved: GlobalPrompt) {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, 0)
+        }
+        panel.addView(TextView(this).apply {
+            text = "Optional template. Affects cloud suggestions, not the response format. " +
+                "Variables: {count}, {steering}, {screenAttached}, {contextSource}, " +
+                "{firstLabel}, {firstInstruction}, {secondLabel}, {secondInstruction}."
+        })
+        val editor = EditText(this).apply {
+            hint = "Cloud prompt template"
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            filters = arrayOf(InputFilter.LengthFilter(2000))
+            minLines = 5
+            setText(saved.advancedTemplate() ?: GlobalPrompt.DEFAULT_ADVANCED)
+        }
+        panel.addView(editor)
+        val dialog = AlertDialog.Builder(this).setTitle("Advanced prompt")
+            .setView(ScrollView(this).apply { addView(panel) })
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Use simple") { _, _ ->
+                saved.saveAdvanced(null)
+                message.text = "Using simple steering"
+            }
+            .setPositiveButton("Save template", null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (!saved.saveAdvanced(editor.text.toString())) editor.error = "Use only the variables shown above"
+            else { message.text = "Advanced prompt saved"; dialog.dismiss() }
+        }
     }
 
     private fun speak() {

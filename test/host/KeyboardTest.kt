@@ -125,11 +125,11 @@ class KeyboardTest {
     private fun returnKey() = descendants(view).filterIsInstance<Button>().single { it.contentDescription?.startsWith("Return") == true }
 
     @Test fun toolbarKeepsReturnAndSuggestAtRightAcrossStatesAndNarrowWidths() {
-        val switcher = button(view, "Switch keyboard")
+        val switcher = button(view, "Floating keyboard switcher")
         fun checkToolbar(screen: String, primary: String) {
-            assertSame(switcher, button(view, "Switch keyboard"))
-            val labels = listOf("Switch keyboard", "Edit prompt", "Return · Next", screen, primary)
-            val controls = descendants(view).filterIsInstance<Button>().take(5)
+            assertSame(switcher, button(view, "Floating keyboard switcher"))
+            val labels = listOf("Floating keyboard switcher", "Suggestion mode: Suggest", "Settings", "Return · Next", screen, primary)
+            val controls = descendants(view).filterIsInstance<Button>().take(6)
             assertEquals(labels, controls.map { it.contentDescription.toString() })
             val root = view as android.view.ViewGroup
             val touch = (48 * ime.resources.displayMetrics.density).toInt()
@@ -143,10 +143,10 @@ class KeyboardTest {
                     android.graphics.Rect(0, 0, control.width, control.height).also { root.offsetDescendantRectToMyCoords(control, it) }
                 }
                 assertEquals(width - root.paddingRight, boxes.last().right)
-                assertTrue("Toolbar at ${dp}dp: $boxes", boxes.zipWithNext().all { (a,b) -> a.right == b.left })
-                assertTrue(boxes.maxOf { it.width() } - boxes.minOf { it.width() } <= 1)
+                assertTrue("Toolbar at ${dp}dp: $boxes", boxes.drop(3).zipWithNext().all { (a,b) -> a.right == b.left })
+                assertTrue(boxes.drop(3).maxOf { it.width() } - boxes.drop(3).minOf { it.width() } <= 1)
             }
-            val node = controls[3].createAccessibilityNodeInfo()
+            val node = controls[4].createAccessibilityNodeInfo()
             assertTrue(node.isCheckable)
             assertEquals(screen == "Stop screen sharing", node.isChecked)
         }
@@ -371,7 +371,7 @@ class KeyboardTest {
 
     @Test fun suggestIsPrimaryOnlyWhenEligibleIdleAndEmptyAndPreviewActionsHaveLeadingIcons() {
         val primary = buttonFill(button(view, "Suggest"))
-        val normal = buttonFill(button(view, "Switch keyboard"))
+        val normal = buttonFill(button(view, "Floating keyboard switcher"))
         assertNotEquals(normal, primary)
         click(view, "Suggest")
         assertEquals(normal, buttonFill(button(view, "Cancel")))
@@ -619,6 +619,78 @@ class KeyboardTest {
         assertEquals(4,all.size);assertTrue(commits.isEmpty())
     }
 
+    @Test fun activeTonePairUsesBothCachedDraftsWithoutAnotherRequest() {
+        var calls = 0
+        val tone = RewritePair.TONE
+        ime.requestSuggestions = { _, _ ->
+            calls++
+            SearchOutcome.Ready(Origin.CLOUD, cards.map {
+                it.copy(pair = tone, firstVariant = "Professional wording " + it.id,
+                    secondVariant = "Friendly wording " + it.id)
+            })
+        }
+        generate()
+        click(view, "Choice 1")
+        click(view, "Formal"); assertTrue(has("Professional wording 1"))
+        click(view, "Casual"); assertTrue(has("Friendly wording 1"))
+        click(view, "Original"); assertTrue(has("Medium choice 1"))
+        assertEquals(1, calls)
+        assertTrue(commits.isEmpty())
+    }
+
+    @Test fun settingsGearStartsFreshTaskAndKeepsDirectPromptShortcut() {
+        click(view, "Settings")
+        val settings = shadowOf(ime).nextStartedActivity
+        assertEquals(TestSetupActivity::class.java.name, settings.component?.className)
+        val taskFlags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+            android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK or android.content.Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+        assertEquals(taskFlags, settings.flags and taskFlags)
+        button(view, "Settings").performLongClick()
+        val prompt = shadowOf(ime).nextStartedActivity
+        assertEquals(PromptSettingsActivity::class.java.name, prompt.component?.className)
+        assertEquals(taskFlags, prompt.flags and taskFlags)
+    }
+
+    @Test fun aSelectionWithChangedTextAtTheSameRangeCannotBeReplaced() {
+        driver.stopSharing()
+        ime.onUpdateSelection(0, 0, 0, 8, -1, -1)
+        fieldSelected = "Old text"
+        ime.chooseSuggestionMode(SuggestionMode.REWRITE_SELECTION)
+        click(view, "Rewrite selection")
+        shadowOf(Looper.getMainLooper()).idle()
+        click(view, "Choice 1")
+        fieldSelected = "New text"
+        click(view, "Insert")
+        assertTrue(commits.isEmpty())
+        fieldSelected = "Old text"
+        click(view, "Insert")
+        assertEquals(listOf("Medium choice 1"), commits)
+    }
+
+    @Test fun switchingModesDoesNotReadTextAndExplicitSelectionRequestIsBound() {
+        driver.stopSharing()
+        ime.onUpdateSelection(0, 0, 0, 7, -1, -1)
+        fieldSelected = "Old text"
+        val previous = textReads
+        ime.chooseSuggestionMode(SuggestionMode.REWRITE_SELECTION)
+        assertEquals(previous, textReads)
+        assertTrue(textRequests.isEmpty())
+        ime.requestSuggestions = { input, stillCurrent ->
+            assertTrue(stillCurrent())
+            textRequests.add(input)
+            SearchOutcome.Ready(Origin.CLOUD, cards.take(1))
+        }
+        click(view, "Rewrite selection")
+        shadowOf(Looper.getMainLooper()).idle()
+        val request = textRequests.single() as SuggestionInput.FieldText
+        assertEquals("selection", request.source)
+        assertTrue(has("Choice 1")); assertFalse(has("Choice 2"))
+        assertEquals(previous + 1, textReads)
+        assertTrue(commits.isEmpty())
+        ime.onUpdateSelection(0, 7, 0, 4, -1, -1)
+        assertFalse(has("Choice 1"))
+    }
+
     @Test fun rewriteSettingsAreReachableAndDefaultsPreserveLocalLengthActions() {
         val setup=Robolectric.buildActivity(TestSetupActivity::class.java).setup()
         click(setup.get().window.decorView,"Rewrite buttons")
@@ -780,7 +852,7 @@ class KeyboardTest {
         assertEquals(listOf("Medium choice 2"),commits)
         assertTrue(has("Inserted"))
         assertFalse(ime.onEvaluateFullscreenMode())
-        click(view,"Switch keyboard")
+        click(view,"Floating keyboard switcher")
     }
     @Test fun aStopAlreadyInTheMainQueueWinsOverCloudDispatch() {
         primeCapture()
@@ -892,7 +964,7 @@ class KeyboardTest {
         assertFalse(toggle())
         bind()
         assertTrue(button(view,"Dictate into field").isEnabled)
-        assertTrue(button(view,"Edit prompt").isEnabled)
+        assertTrue(button(view,"Settings").isEnabled)
         assertTrue(toggle())
         bind()
         assertFalse(descendants(view).any { it.contentDescription=="Dictate into field" })
@@ -1041,7 +1113,7 @@ class KeyboardTest {
     }
 
     private fun openPrompt() : org.robolectric.android.controller.ActivityController<PromptSettingsActivity> {
-        click(view, "Edit prompt")
+        button(view, "Settings").performLongClick()
         val launch = shadowOf(ime).nextStartedActivity
         assertEquals(PromptSettingsActivity::class.java.name, launch.component!!.className)
         return Robolectric.buildActivity(PromptSettingsActivity::class.java, launch).setup()
@@ -1156,28 +1228,29 @@ class KeyboardTest {
     }
 
     @Test fun systemKeyboardTapAndHoldAndTourUseActualToolbarWithoutDispatch() {
-        var pickers=0;var previous=0;var success=true
+        var pickers=0;var previous=0;var floating=0;var success=true
+        ime.toggleFloating={floating++}
         ime.showPicker={pickers++}
         ime.switchPrevious={previous++;success}
-        click(view,"Switch keyboard")
-        assertEquals(1,pickers); assertEquals(0,previous)
-        button(view,"Switch keyboard").performLongClick()
-        assertEquals(1,previous);assertEquals(1,pickers)
-        success=false; button(view,"Switch keyboard").performLongClick()
-        assertEquals(2,previous);assertEquals(2,pickers)
+        click(view,"Floating keyboard switcher")
+        assertEquals(1,floating); assertEquals(0,pickers); assertEquals(0,previous)
+        button(view,"Floating keyboard switcher").performLongClick()
+        assertEquals(1,previous);assertEquals(0,pickers)
+        success=false; button(view,"Floating keyboard switcher").performLongClick()
+        assertEquals(2,previous);assertEquals(1,pickers)
         KeyboardTour.replay(ime)
         ime.onStartInputView(info,false)
-        val titles=listOf("Suggest","Screen capture","Return","Edit prompt","Switch keyboard")
+        val titles=listOf("Suggest","Screen capture","Return","Settings","Floating keyboard switcher")
         for ((n,title) in titles.withIndex()) {
             assertTrue(descendants(view).filterIsInstance<TextView>().any { it.text.startsWith("Keyboard tour") && it.text.contains(title) })
             button(view,"Suggest").performClick()
             button(view,"Stop screen sharing").performClick()
             returnKey().performClick()
-            button(view,"Switch keyboard").performLongClick()
+            button(view,"Floating keyboard switcher").performLongClick()
             click(view, if(n==4) "Done" else "Next")
         }
         assertTrue(commits.isEmpty() && editorActions.isEmpty() && sent.isEmpty() && reads.isEmpty())
-        assertEquals(2,pickers);assertEquals(2,previous)
+        assertEquals(1,floating);assertEquals(1,pickers);assertEquals(2,previous)
         assertNull(shadowOf(ime).nextStartedActivity)
         ime.onStartInputView(info,false)
         assertFalse(has("Skip tour"))
@@ -1342,7 +1415,7 @@ class KeyboardTest {
         assertEquals(TestSetupActivity::class.java.name,shadowOf(ime).nextStartedActivity.component!!.className)
         primeCapture();click(view,"Cloud settings")
         assertEquals(TestSetupActivity::class.java.name,shadowOf(ime).nextStartedActivity.component!!.className)
-        CloudConsent(ime).permit(true);bind();click(view,"Edit prompt")
+        CloudConsent(ime).permit(true);bind();button(view,"Settings").performLongClick()
         val formIntent = shadowOf(ime).nextStartedActivity
         assertEquals(PromptSettingsActivity::class.java.name,formIntent.component!!.className)
         val form=Robolectric.buildActivity(PromptSettingsActivity::class.java,formIntent).setup()

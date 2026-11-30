@@ -2,6 +2,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -9,6 +11,7 @@
         </intent>
     </queries>
     <application android:allowBackup="false" android:debuggable="true" android:label="@string/app_name"
+        android:icon="@mipmap/suggest_anywhere_launcher" android:roundIcon="@mipmap/suggest_anywhere_launcher"
         android:theme="@style/SuggestAnywhereTheme" android:usesCleartextTraffic="false">
         <provider android:name="com.google.firebase.provider.FirebaseInitProvider" tools:node="remove" />
         <activity android:name="dev.suggestanywhere.localtest.NanoDraftActivity" android:exported="false" />
@@ -29,6 +32,26 @@
         <activity android:name="dev.suggestanywhere.localtest.ScreenConsentActivity"
             android:exported="false" android:excludeFromRecents="true" android:taskAffinity="dev.suggestanywhere.competition.capture"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name="dev.suggestanywhere.localtest.RewriteSelectedTextActivity"
+            android:exported="true" android:excludeFromRecents="true"
+            android:label="@string/rewrite_selected_text_activity">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity android:name="dev.suggestanywhere.localtest.FloatingSwitchPickerActivity"
+            android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="dev.suggestanywhere.competition.floatpicker" />
+        <activity android:name="dev.suggestanywhere.localtest.FloatingSwitchToggleActivity"
+            android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="dev.suggestanywhere.competition.floattoggle" />
+        <service android:name="dev.suggestanywhere.localtest.FloatingSwitchService"
+            android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Optional movable keyboard picker shortcut explicitly started by user" />
+        </service>
         <service android:name="dev.suggestanywhere.localtest.ScreenSharingService"
             android:exported="false" android:foregroundServiceType="mediaProjection" />
         <service android:name="dev.suggestanywhere.localtest.LocalTestKeyboard" android:exported="true" android:label="@string/app_name"

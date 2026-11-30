@@ -57,6 +57,9 @@ class LocalTestKeyboard : InputMethodService() {
     private var cards = emptyList<SearchSuggestion>()
     private var selected: SearchSuggestion? = null
     private var length = 1
+    private var suggestionMode = SuggestionMode.SUGGEST
+    private var selectedSource: String? = null
+    private var previewVariant: Int? = null
     private var rewritten: String? = null
     private var pendingRewrite: SuggestionInput.Rewrite? = null
     private val rewriteCache = mutableMapOf<Pair<String,String>,String>()
@@ -72,6 +75,7 @@ class LocalTestKeyboard : InputMethodService() {
             .switchToLastInputMethod(window.window?.attributes?.token)
     }
     internal var showPicker: () -> Unit = { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
+    internal var toggleFloating: () -> Unit = { FloatingSwitch.toggleFromKeyboard(this) }
     private var panel: LinearLayout? = null
     private var toolbar: LinearLayout? = null
     private var rightKeys: LinearLayout? = null
@@ -100,7 +104,7 @@ class LocalTestKeyboard : InputMethodService() {
         val focused = current()
         clearVoice()
         when {
-            focused == null || focused !== pending.editor -> voiceMessage("Field changed · speak again")
+            focused == null || focused !== pending.editor -> voiceMessage(voiceLostPlace(pending.dictate))
             pending.dictate -> {
                 if (!FieldDictation.enabled(this)) {
                     status = "Dictation is off"
@@ -126,6 +130,10 @@ class LocalTestKeyboard : InputMethodService() {
             main.post(useVoicePrompt)
         }
     }
+
+    private fun voiceLostPlace(dictation: Boolean): String = if (dictation)
+        "Dictation lost its place. Nothing was inserted. Tap the text field, then tap the mic again."
+    else "Your prompt wasn’t sent. Tap the original text field, then record again."
 
     private fun voiceMessage(message: String) {
         status = message
@@ -226,7 +234,7 @@ class LocalTestKeyboard : InputMethodService() {
                 pending.returning = false
             } else {
                 clearVoice()
-                voiceMessage("Field changed · speak again")
+                voiceMessage(voiceLostPlace(pending.dictate))
             }
         }
     }
@@ -301,6 +309,7 @@ class LocalTestKeyboard : InputMethodService() {
         work?.cancel()
         work = null
         capture.clear()
+        selectedSource = null
         clearRewrites()
         selected = null
         cards = emptyList()
@@ -315,19 +324,25 @@ class LocalTestKeyboard : InputMethodService() {
      * A capture tap can survive the system picker without pixels. Suggest with existing sharing
      * [sendTo] requires the same live editor and projection throughout and grabs a fresh frame.
      */
-    private fun captureWindow(sendTo: EditorSession? = null) {
+    private fun captureWindow(
+        sendTo: EditorSession? = null,
+        explicitText: String? = null,
+        steering: String? = null,
+        replaceSelection: Boolean = false,
+    ) {
         val from = current() ?: return
         val requestedCount = count.read()
         val active = ActiveProjection.driver
         if (sendTo != null && (quota.remaining() > 0 || from !== sendTo || active == null || !consent.enabled())) return
         reset("")
+        selectedSource = explicitText.takeIf { replaceSelection }
         capture.start(from, allowPickerReconnect = active == null)
         scheduleExpiry()
         val id = ScreenCaptureResult.begin(
             maySample = { (active == null || ActiveProjection.driver === active) && capture.sampling(current()) },
             receiver = { bytes ->
                 request = null
-                if (bytes == null || !capture.receive(SuggestionInput.Screen(bytes, requestedCount), current())) {
+                if (bytes == null || !capture.receive(SuggestionInput.Screen(bytes, requestedCount, steering = steering, selectedText = explicitText), current())) {
                     bytes?.fill(0)
                     reset("Screen unavailable or sharing canceled")
                 } else if (sendTo != null) {
@@ -378,13 +393,68 @@ class LocalTestKeyboard : InputMethodService() {
         main.postDelayed(expireVoice, 90_000)
         try {
             val activity = if (dictate) FieldDictationActivity::class.java else PromptSettingsActivity::class.java
-            startActivity(Intent(this, activity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(Intent(this, activity).addFlags(if (dictate) Intent.FLAG_ACTIVITY_NEW_TASK else editorSettingsTaskFlags())
                 .putExtra(VoiceRecognition.EXTRA_REQUEST, pending.requestId))
         } catch (_: RuntimeException) {
             clearVoice()
             voiceMessage(if (dictate) "Dictation unavailable" else "Prompt editor unavailable")
         }
         render()
+    }
+
+    /** Choosing a mode is local-only; only the main action may read a source. */
+    internal fun chooseSuggestionMode(next: SuggestionMode) {
+        if (suggestionMode == next) return
+        suggestionMode = next
+        clearVoice()
+        reset("")
+        render()
+    }
+
+    private fun suggestionAction(mode: SuggestionMode) = when (mode) {
+        SuggestionMode.SUGGEST -> "Suggest"
+        SuggestionMode.REWRITE_CLIPBOARD -> "Rewrite clipboard"
+        SuggestionMode.REWRITE_SELECTION -> "Rewrite selection"
+    }
+
+    private fun modeIcon(mode: SuggestionMode) = when (mode) {
+        SuggestionMode.SUGGEST -> ToolIcon.MODES
+        SuggestionMode.REWRITE_CLIPBOARD -> ToolIcon.CLIPBOARD
+        SuggestionMode.REWRITE_SELECTION -> ToolIcon.SELECTION
+    }
+
+    /** Reads one explicit source only, never during render, focus, mode change, or screen permission. */
+    private fun suggestExplicit(destination: EditorSession, mode: SuggestionMode, sharing: ProjectionDriver?) {
+        fun allowed() = current() === destination && consent.enabled() && suggestionMode == mode &&
+            ActiveProjection.driver === sharing && quota.remaining() == 0L
+        if (!allowed()) return
+        val replacing = mode == SuggestionMode.REWRITE_SELECTION
+        val caret = position
+        val connection = boundConnection
+        val text = if (replacing) {
+            val size = kotlin.math.abs(caret.first.toLong() - caret.second.toLong())
+            if (caret.first < 0 || caret.second < 0 || size !in 1L..2400L) null
+            else ExplicitRewriteSources.selection(connection) { allowed() && position == caret }
+        } else ExplicitRewriteSources.clipboard(this, ::allowed)
+        if (!allowed()) return
+        if (text == null) {
+            status = if (replacing) "Highlight text in this field first" else "Copy plain text first"
+            render()
+            return
+        }
+        val source = if (replacing) "selection" else "clipboard"
+        val steering = "Rewrite the provided $source text, preserving its meaning and using optional screen context only as background."
+        if (sharing != null) {
+            captureWindow(destination, text, steering, replaceSelection = replacing)
+        } else {
+            val input = SuggestionInput.FieldText(text, null, count.read(), steering = steering, source = source)
+            if (!capture.sendDirect(destination, input)) return
+            selectedSource = text.takeIf { replacing }
+            clearRewrites()
+            selected = null
+            cards = emptyList()
+            generate(destination, null, input)
+        }
     }
 
     /** Reads bounded cursor context, then rechecks the editor and consent before taking a send lease. */
@@ -407,6 +477,7 @@ class LocalTestKeyboard : InputMethodService() {
         if (text == null) { status = "Field text unavailable"; render(); return }
         val input = if (text.isBlank()) SuggestionInput.Starter(instruction, requestedCount) else SuggestionInput.FieldText(text, instruction, requestedCount)
         if (!capture.sendDirect(destination, input)) return
+        selectedSource = null
         selected = null
         cards = emptyList()
         generate(destination, sharing, input)
@@ -430,7 +501,7 @@ class LocalTestKeyboard : InputMethodService() {
             if (!capture.sending(destination, input)) return@launch
             if (ActiveProjection.driver !== sharing || current() !== destination || !consent.enabled()) {
                 reset("Field or permission changed")
-            } else if (outcome is SearchOutcome.Ready && outcome.origin == Origin.CLOUD && outcome.suggestions.size == input.count && capture.complete(destination, input)) {
+            } else if (outcome is SearchOutcome.Ready && outcome.origin == Origin.CLOUD && acceptsDraftCount(input, outcome.suggestions.size) && capture.complete(destination, input)) {
                 cards = outcome.suggestions
                 status = "Firebase · cloud"
                 scheduleExpiry()
@@ -445,6 +516,15 @@ class LocalTestKeyboard : InputMethodService() {
         }
     }
 
+    private fun acceptsDraftCount(input: SuggestionInput, size: Int): Boolean {
+        val isExplicit = when (input) {
+            is SuggestionInput.FieldText -> input.source in setOf("clipboard", "selection")
+            is SuggestionInput.Screen -> input.selectedText != null
+            else -> false
+        }
+        return if (isExplicit) size in 1..input.count else size == input.count
+    }
+
     private fun cancelRewrite() {
         if (pendingRewrite != null) {
             pendingRewrite = null
@@ -455,6 +535,7 @@ class LocalTestKeyboard : InputMethodService() {
     private fun clearRewrites() {
         cancelRewrite()
         rewritten = null
+        previewVariant = null
         rewriteCache.clear()
     }
 
@@ -502,11 +583,17 @@ class LocalTestKeyboard : InputMethodService() {
     private fun insert(card: SearchSuggestion) {
         val destination = current() ?: return
         if (pendingRewrite != null || !consent.enabled() || capture.phase != Phase.CARDS || !capture.owns(destination) ||
-            selected !== card || position.first < 0 || position.first != position.second) return
+            selected !== card || position.first < 0 || position.second < 0) return
         val connection = boundConnection ?: return
         val caret = position
+        val source = selectedSource
         val draft = body(card)
-        val value = if (caret.first > 0 && SentenceSpacing.enabled(this)) {
+        val replacing = caret.first != caret.second
+        if (replacing != (source != null)) return
+        if (source != null && ExplicitRewriteSources.selection(connection) {
+            current() === destination && position == caret && consent.enabled()
+        } != source) return
+        val value = if (!replacing && caret.first > 0 && SentenceSpacing.enabled(this)) {
             try {
                 val count = minOf(caret.first, 64)
                 val before = connection.getTextBeforeCursor(count, 0)
@@ -558,7 +645,11 @@ class LocalTestKeyboard : InputMethodService() {
         }
         render()
     }
-    private fun body(card: SearchSuggestion) = rewritten ?: card.textAt(length)
+    private fun body(card: SearchSuggestion): String = when (previewVariant) {
+        1 -> card.firstVariant ?: card.textAt(length)
+        2 -> card.secondVariant ?: card.textAt(length)
+        else -> rewritten ?: card.textAt(length)
+    }
 
     private fun render() {
         val layout = panel ?: return
@@ -600,21 +691,34 @@ class LocalTestKeyboard : InputMethodService() {
             render()
         }
 
-        colors.tool(row, 0, ToolIcon.KEYBOARD, "Switch keyboard", true) { showPicker() }
+        colors.tool(row, 0, ToolIcon.BUBBLE, "Floating keyboard switcher", true,
+            active = FloatingSwitch.isEnabled(this), screenToggle = true) {
+            toggleFloating()
+            render()
+        }
         row.getChildAt(0).setOnLongClickListener {
             val switched = try { switchPrevious() } catch (_: RuntimeException) { false }
             if (!switched) showPicker()
             true
         }
-        colors.tool(row, 1, ToolIcon.PENCIL, "Edit prompt", !busy && spoken == null, owner = destination) {
-            openPrompt(destination)
+        val mode = suggestionMode
+        colors.tool(row, 1, modeIcon(mode), "Suggestion mode: ${suggestionAction(mode)}",
+            !busy && spoken == null && tourStep == null, owner = mode) {
+            showSuggestionModePicker(row.getChildAt(1), mode, ::chooseSuggestionMode)
+        }
+        colors.tool(row, 2, ToolIcon.GEAR, "Settings", !busy && spoken == null, owner = destination) {
+            open(TestSetupActivity::class.java)
+        }
+        row.getChildAt(2).setOnLongClickListener {
+            if (!busy && spoken == null && tourStep == null) openPrompt(destination)
+            true
         }
         if (FieldDictation.enabled(this)) {
-            colors.tool(row, 2, ToolIcon.MIC, "Dictate into field",
+            colors.tool(row, 3, ToolIcon.MIC, "Dictate into field",
                 destination != null && !busy && spoken == null && tourStep == null, owner = destination) {
                 if (destination != null) startVoice(destination, dictate = true)
             }
-        } else if (row.childCount > 2) row.removeViewAt(2)
+        } else if (row.childCount > 3) row.removeViewAt(3)
         val editor = localEditor
         val enter = if (editor != null) boundInfo?.let(::returnAction) else null
         colors.tool(pinned, 0, ToolIcon.RETURN, enter?.label ?: "Return", enter != null, owner = editor) {
@@ -630,17 +734,19 @@ class LocalTestKeyboard : InputMethodService() {
             !cloudOn -> colors.tool(pinned, 2, ToolIcon.CLOUD_SETTINGS, "Cloud settings", destination != null) {
                 open(TestSetupActivity::class.java)
             }
-            else -> colors.tool(pinned, 2, ToolIcon.SUGGEST, "Suggest", destination != null && waitingForQuota == 0L, owner = spoken ?: destination,
+            else -> colors.tool(pinned, 2, if (mode == SuggestionMode.SUGGEST) ToolIcon.SUGGEST else modeIcon(mode),
+                suggestionAction(mode), destination != null && waitingForQuota == 0L, owner = spoken ?: destination,
                 primary = destination != null && waitingForQuota == 0L && cards.isEmpty()) {
                 if (destination == null || current() !== destination || !consent.enabled()) return@tool
                 when {
+                    mode != SuggestionMode.SUGGEST -> suggestExplicit(destination, mode, sharing)
                     sharing != null && sharing === ActiveProjection.driver -> captureWindow(sendTo = destination)
                     sharing == null -> suggestFromField(destination)
                 }
             }
         }
 
-        val keys = listOf(pinned.getChildAt(2), pinned.getChildAt(1), pinned.getChildAt(0), row.getChildAt(1), row.getChildAt(0))
+        val keys = listOf(pinned.getChildAt(2), pinned.getChildAt(1), pinned.getChildAt(0), row.getChildAt(2), row.getChildAt(0))
         val step = tourStep
         keys.forEachIndexed { index, key -> key.alpha = if (step == null || index == step) 1f else 0.40f }
         if (step != null && destination != null) {
@@ -692,12 +798,24 @@ class LocalTestKeyboard : InputMethodService() {
             nextAction("Back", ToolIcon.BACK) {
                 clearRewrites(); selected = null; status = "Firebase · cloud"; appCheckHelp = false; render()
             }
-            if (enabled.any { it.id == "shorter" })
+            val pair = choice.pair
+            if (pair != null && pair != RewritePair.LENGTH) {
+                nextAction(pair.first.label, ToolIcon.SHORTER, choice.firstVariant != null && previewVariant != 1) {
+                    previewVariant = 1; render()
+                }
+                nextAction(pair.second.label, ToolIcon.LONGER, choice.secondVariant != null && previewVariant != 2) {
+                    previewVariant = 2; render()
+                }
+                nextAction("Insert", ToolIcon.INSERT) { insert(choice) }
+                if (previewVariant != null) cardAction("Original") { previewVariant = null; render() }
+                return
+            }
+            if (pair != null || enabled.any { it.id == "shorter" })
                 nextAction("Shorter", ToolIcon.SHORTER, localLengths && length > choice.shortestIndex) { length--; render() }
-            if (enabled.any { it.id == "longer" })
+            if (pair != null || enabled.any { it.id == "longer" })
                 nextAction("Longer", ToolIcon.LONGER, localLengths && length < choice.longestIndex) { length++; render() }
             nextAction("Insert", ToolIcon.INSERT, pendingRewrite == null) { insert(choice) }
-            val styles = enabled.filter { !it.local }
+            val styles = if (pair == null) enabled.filter { !it.local } else emptyList()
             if (styles.isNotEmpty() || rewritten != null) {
                 val strip = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = true }
                 val buttons = LinearLayout(this)
@@ -725,8 +843,11 @@ class LocalTestKeyboard : InputMethodService() {
             }
         }
     }
+    private fun editorSettingsTaskFlags() = Intent.FLAG_ACTIVITY_NEW_TASK or
+        Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+
     private fun open(type: Class<*>) {
         reset("")
-        startActivity(Intent(this, type).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        startActivity(Intent(this, type).addFlags(editorSettingsTaskFlags()))
     }
 }
