@@ -10,10 +10,17 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.os.Build
@@ -218,12 +225,18 @@ class FloatingSwitchService : Service() {
         p.y = area.top + position.verticalOffset(area.height(), p.height)
         control.text = if (!hidden) null else if (position.right) "‹" else "›"
         control.contentDescription = if (hidden) "Show floating keyboard switcher. Swipe inward or tap." else "Choose keyboard. Drag to an edge or touch and hold to tuck away."
+        if (hidden) {
+            val isNight = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+                Configuration.UI_MODE_NIGHT_YES
+            control.background = FloatingEdgeSliverDrawable(position.right, isNight)
+            return
+        }
         val surface = GradientDrawable().apply {
-            setColor(if (hidden) Color.rgb(41, 52, 76) else Color.rgb(41, 59, 106))
-            cornerRadius = dp(if (hidden) 9 else 15).toFloat()
+            setColor(Color.rgb(41, 59, 106))
+            cornerRadius = dp(15).toFloat()
             setStroke(dp(1), Color.rgb(154, 178, 244))
         }
-        control.background = if (hidden) surface else LayerDrawable(
+        control.background = LayerDrawable(
             arrayOf(surface, requireNotNull(getDrawable(R.drawable.suggest_anywhere_mark)).mutate()),
         ).apply {
             setLayerSize(1, dp(34), dp(34))
@@ -295,3 +308,60 @@ class FloatingSwitchService : Service() {
     }
 }
 
+/** Tucked paint only: it never changes the touch window or gesture coordinates. */
+internal class FloatingEdgeSliverDrawable(private val dockedRight: Boolean, night: Boolean) : Drawable() {
+    private val core = if (night) Color.rgb(170, 182, 200) else Color.rgb(72, 82, 96)
+    private val ink = if (night) Color.rgb(35, 43, 54) else Color.rgb(240, 244, 250)
+    private val sliver = Path().apply {
+        moveTo(0f, 0f)
+        cubicTo(0f, 7f, 8f, 8.5f, 8f, 17f)
+        cubicTo(8f, 25.5f, 0f, 27f, 0f, 34f)
+        close()
+    }
+    private val hint = Path().apply {
+        moveTo(2.5f, 14f)
+        lineTo(5.5f, 17f)
+        lineTo(2.5f, 20f)
+    }
+    private val wash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(0f, 0f, 0f, 34f,
+            intArrayOf(core and 0x00FFFFFF, (core and 0x00FFFFFF) or 0x50000000,
+                (core and 0x00FFFFFF) or 0xE0000000.toInt(),
+                (core and 0x00FFFFFF) or 0xE0000000.toInt(),
+                (core and 0x00FFFFFF) or 0x50000000, core and 0x00FFFFFF),
+            floatArrayOf(0f, .18f, .38f, .62f, .82f, 1f), Shader.TileMode.CLAMP)
+    }
+    private val chevron = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ink
+        style = Paint.Style.STROKE
+        strokeWidth = 1f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.isEmpty) return
+        val checkpoint = canvas.save()
+        canvas.translate((if (dockedRight) b.right else b.left).toFloat(), b.top + b.height() * (10f / 54f))
+        canvas.scale(b.width() / 26f * (if (dockedRight) -1f else 1f), b.height() / 54f)
+        canvas.drawPath(sliver, wash)
+        canvas.drawPath(hint, chevron)
+        canvas.restoreToCount(checkpoint)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        wash.alpha = alpha
+        chevron.alpha = alpha
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        wash.colorFilter = colorFilter
+        chevron.colorFilter = colorFilter
+        invalidateSelf()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+}

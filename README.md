@@ -8,10 +8,14 @@ Turn on optional **Screen Share** and it can use what's on screen before you've 
 
 ## Versions
 
-- **v0.4.0:** Adds editable rewrite pairs and an advanced prompt template, explicit clipboard and selection rewrite modes, and an optional floating keyboard switcher.
-- **[v0.3.22](https://github.com/matthewhand/suggest-anywhere/releases/tag/v0.3.22):** Contest demo and original judge build. The video shows this version; the keyboard controls have since changed.
+- **v0.4.2:** Slimmer tucked tab for the floating keyboard switcher. The logo appears only when expanded.
+- **[v0.4.1](https://github.com/matthewhand/suggest-anywhere/releases/tag/v0.4.1):** Keeps all three suggestion modes inside the keyboard.
+- **[v0.4.0](https://github.com/matthewhand/suggest-anywhere/releases/tag/v0.4.0):** Adds editable rewrite pairs, advanced prompts, clipboard and selection rewrites, and an optional floating keyboard switcher.
+- **[v0.3.22](https://github.com/matthewhand/suggest-anywhere/releases/tag/v0.3.22):** Original contest demo and judge build.
 
 ## Watch it work
+
+[Watch the Android demo on YouTube](https://youtu.be/FafnqJa1mao).
 
 ![A rainy-day picnic message asks for an indoor spot near the station. With screen sharing on, Suggest Anywhere offers three replies, then inserts the café suggestion into the empty reply field.](docs/media/screen-context-picnic.gif)
 
