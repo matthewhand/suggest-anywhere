@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.suggestanywhere.firebase.Instruction
 
+/** Edits the saved instruction or returns a one-shot spoken instruction to the originating IME. */
 class PromptSettingsActivity : Activity() {
     private val origin get() = intent.getLongExtra(VoiceRecognition.EXTRA_REQUEST, -1)
     private lateinit var draft: EditText
@@ -141,6 +142,7 @@ class PromptSettingsActivity : Activity() {
         if (value == null) {
             message.text = if (text.isNullOrBlank()) "No speech recognized" else "Voice prompt is too long"
         } else {
+            // Recording updates recent history; it does not replace the saved instruction.
             GlobalPrompt(this).rememberRecording(value.text)
             draft.setText(value.text); draft.setSelection(draft.length()); draft.error = null
             if (origin < 0) {

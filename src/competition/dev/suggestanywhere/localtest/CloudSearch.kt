@@ -26,6 +26,7 @@ import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** One editor attempt with a snapshotted count and a single, explicit source of context. */
 internal sealed class SuggestionInput(val count: Int) {
     init { require(count in 1..5) }
     val countWord get() = listOf("one","two","three","four","five")[count-1]
@@ -36,6 +37,7 @@ internal sealed class SuggestionInput(val count: Int) {
     class Rewrite(val draft: String, val instruction: String) : SuggestionInput(1)
 }
 
+/** Keep editor data in the user message; send only the parts for the chosen input kind. */
 internal fun SuggestionInput.firebaseMessage(context: Context) = content {
     val input = this@firebaseMessage
     if (input is SuggestionInput.Rewrite) {
@@ -113,10 +115,15 @@ internal enum class Attestation(val message: String) {
     }
 }
 
+/**
+ * Firebase entry points for the cloud keyboard and the foreground Nano preview.
+ * Never treats a cloud result as an on-device result.
+ */
 @OptIn(PublicPreviewAPI::class)
 internal class FirebaseScreenSuggestions(context: Context) {
     private val appContext = context.applicationContext
 
+    /** Recheck current editor/capture and cloud consent after attestation and before dispatch. */
     suspend fun request(input: SuggestionInput, stillCurrent: () -> Boolean): SearchOutcome {
         val consent = CloudConsent(appContext)
         fun allowed() = consent.enabled() && stillCurrent() &&
@@ -152,6 +159,8 @@ internal class FirebaseScreenSuggestions(context: Context) {
         }
     }
 
+    // The preview currently shares Firebase app initialization with cloud setup.
+    // ONLY_ON_DEVICE never delegates inference to the cloud provider.
     private fun localModel(input: SuggestionInput.FieldText? = null): com.google.firebase.ai.GenerativeModel? {
         val config = localOptions() ?: return null
         val app = configuredApp(config) ?: return null
@@ -171,6 +180,7 @@ internal class FirebaseScreenSuggestions(context: Context) {
         )
     }
 
+    /** Check readiness and download only when the user explicitly invokes model preparation. */
     suspend fun prepareNano(): String = try {
         val model = localModel()
         val device = model?.onDeviceExtension
@@ -194,6 +204,7 @@ internal class FirebaseScreenSuggestions(context: Context) {
         "Gemini Nano setup failed"
     }
 
+    /** Validate a text-only Nano response; the caller owns the decision to retry in cloud. */
     suspend fun draftOnDevice(input: SuggestionInput.FieldText): SearchOutcome = try {
         withTimeoutOrNull(25_000) {
             val model = localModel(input) ?: return@withTimeoutOrNull unavailable(configProblem())
@@ -253,6 +264,7 @@ internal class FirebaseScreenSuggestions(context: Context) {
         null
     }
 
+    // A named Firebase app cannot be reused for changed project options in this process.
     private fun configuredApp(config: PrivateFirebaseOptions): FirebaseApp? = try {
         check(config.ownerConfirmedSpark)
         val options = FirebaseOptions.Builder().setProjectId(config.projectId)
@@ -293,6 +305,10 @@ internal fun validateScreenResponse(
     return validateDraftResponse(response, expectedCount, rewrite, InferenceSource.IN_CLOUD, decoded)
 }
 
+/**
+ * Reject unexpected inference provenance and incomplete or non-text responses before decoding.
+ * The provenance used to label cards comes from the SDK, not from generated model text.
+ */
 @OptIn(PublicPreviewAPI::class)
 internal fun validateDraftResponse(
     response: com.google.firebase.ai.type.GenerateContentResponse,

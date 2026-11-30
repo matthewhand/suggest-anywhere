@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.*
 
+/** Edits where suggestions are offered; this policy does not constrain Android's projection capture. */
 class AppFilterActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -44,6 +45,7 @@ class AppFilterActivity : Activity() {
                 val pkg = result.activityInfo.packageName
                 if (pkg != packageName) names[pkg] = result.loadLabel(packageManager).toString()
             }
+            // Keep saved entries editable even when their apps no longer appear in the launcher query.
             for (pkg in selected) names.putIfAbsent(pkg, pkg)
             val apps = names.entries.sortedWith(compareBy({ it.value.lowercase() }, { it.key }))
             val labels = apps.map { if (it.key == it.value) it.key else it.value + "\n" + it.key }.toTypedArray()

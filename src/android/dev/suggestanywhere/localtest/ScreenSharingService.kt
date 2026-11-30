@@ -37,6 +37,7 @@ internal object ScreenCaptureResult {
     private var complete: ((ByteArray?) -> Unit)? = null
     private var stopCapture: (() -> Unit)? = null
     private var canSample: (() -> Boolean)? = null
+    /** Replace the pending request and cancel any in-flight grab it still owns. */
     fun begin(maySample: () -> Boolean, receiver: (ByteArray?) -> Unit): Long {
         cancel(sequence)
         canSample = maySample
@@ -48,6 +49,7 @@ internal object ScreenCaptureResult {
 
     fun maySample(id: Long) = pending(id) && canSample?.invoke() == true
 
+    /** Release the lease before handing bytes to the consumer; late frames are wiped. */
     fun deliver(id: Long, bitmap: ByteArray?) {
         if (!pending(id)) {
             bitmap?.fill(0)
@@ -74,6 +76,7 @@ internal object ScreenCaptureResult {
     }
 }
 
+/** Hosts Android's projection permission picker; hands an accepted grant to the service by request ID. */
 class ScreenConsentActivity : Activity() {
     private val request: Long get() = intent.getLongExtra(ScreenCaptureResult.EXTRA_REQUEST, -1)
     private var handedOff = false
@@ -180,6 +183,7 @@ internal object ActiveProjection {
     }
 }
 
+/** Owns the foreground projection; individual taps attach a temporary reader for only one frame. */
 class ScreenSharingService : Service(), ProjectionDriver {
     private val handler = Handler(Looper.getMainLooper())
     private val grabTimers = Any()
@@ -271,6 +275,7 @@ class ScreenSharingService : Service(), ProjectionDriver {
             (metrics.heightPixels * scale).toInt().coerceAtLeast(1), (metrics.densityDpi * scale).toInt().coerceAtLeast(1))
     }
 
+    /** Waits within the grab timeout for the IME to verify the editor before exposing a surface. */
     private fun waitForEditor(id: Long) {
         if (grabId != id || ending) return
         if (!unlocked()) { stopSharing(); return }
@@ -335,6 +340,7 @@ class ScreenSharingService : Service(), ProjectionDriver {
         }
     }
 
+    /** Detaches the per-tap reader before dispatch; the projection can stay active for a later tap. */
     private fun finishGrab(id: Long, jpeg: ByteArray?) {
         if (grabId != id) { jpeg?.fill(0); return }
         grabId = null

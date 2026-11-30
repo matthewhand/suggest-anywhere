@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
+/** Configures rewrite buttons only; the IME decides whether a button tap needs a cloud request. */
 class RewriteSettingsActivity : Activity() {
     private val options by lazy { RewriteOptions(this) }
     private val colors by lazy { KeyboardStyle(this) }

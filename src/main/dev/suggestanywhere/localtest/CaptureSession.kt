@@ -13,6 +13,7 @@ internal fun manualScreenTarget(uid: Int, owner: String, fieldId: Int, inputType
     return EditorTarget(uid, owner, fieldId, inputType)
 }
 
+/** Identity token for one live editor binding; an identical target does not make sessions interchangeable. */
 internal class EditorSession(val target: EditorTarget)
 internal enum class Phase { EMPTY, PICKING, READY, SENDING, CARDS }
 
@@ -52,6 +53,7 @@ internal class CaptureSession<F : Any>(private val now: () -> Long, private val 
         if (phase != Phase.PICKING || returnedSession != null) clear()
     }
 
+    /** Pins the first verified editor after a picker round-trip; later samples must use that same session. */
     fun sampling(session: EditorSession?): Boolean {
         if (!fresh() || phase != Phase.PICKING || active !== session || session == null || session.target != origin) return false
         if (returnedSession != null && returnedSession !== session) return false
@@ -94,6 +96,7 @@ internal class CaptureSession<F : Any>(private val now: () -> Long, private val 
     fun sending(session: EditorSession, submitted: F): Boolean =
         phase == Phase.SENDING && image === submitted && owns(session)
 
+    /** Only the exact submitted input can complete this session; release it before exposing cards. */
     fun complete(session: EditorSession, submitted: F): Boolean {
         if (!sending(session, submitted)) return false
         clearImage()

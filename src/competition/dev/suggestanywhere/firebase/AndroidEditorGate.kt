@@ -3,6 +3,7 @@ package dev.suggestanywhere.firebase
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 
+/** Classifies editor metadata before any suggestion or capture path reads user context. */
 object AndroidEditorGate {
     fun classify(
         inputType: Int?,
