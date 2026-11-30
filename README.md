@@ -28,11 +28,11 @@ In this real Android capture from v0.3.22, Suggest Anywhere used text from Gemin
 
 ## What goes to Firebase
 
-Cloud suggestions start off. A normal Suggest request sends your saved instruction together with bounded field text when available. A blank field sends the instruction for starter drafts. When screen sharing is active, the request sends a fresh display image with the instruction. Android’s screen picker may share the entire display, including other apps and notifications. The keyboard samples on demand, holds frames in memory and releases sharing when you or Android stop it.
+Cloud suggestions start off. A normal Suggest request sends your saved instruction together with bounded field text when available. A blank field sends the instruction for starter drafts. When screen sharing is active, the request sends a fresh display image with the instruction. **Use screen** requests full-display sharing through Android’s consent dialog. Other apps and notifications can be visible. The keyboard samples on demand, holds frames in memory and releases sharing when you or Android stop it.
 
 Style buttons send the current draft and the chosen rewrite instruction. A prompt dictated through **Edit prompt** from the keyboard can start a single text-only suggestion request when the originating field is still eligible. Prompt settings and six recent saved or recognized prompt instructions are stored locally. **Clear history** clears those recents while keeping the active prompt. Direct dictation is separate and the keyboard keeps no transcript history for it.
 
-Password fields, editors marked sensitive or with no personalized learning, and apps disabled in **Suggestion apps** are ineligible for suggestions. App selection applies to the focused editor. The OS consent picker controls the scope of screen sharing. **Insert** writes the reviewed draft once and leaves submission to you.
+Password fields, editors marked sensitive or with no personalized learning, and apps disabled in **Suggestion apps** are ineligible for suggestions. **Suggestion apps** controls which editors can receive suggestions. It does not restrict what can appear in a shared display image. **Insert** writes the reviewed draft once and leaves submission to you.
 
 ## Build and verify
 
