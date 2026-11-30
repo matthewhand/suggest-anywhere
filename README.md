@@ -8,9 +8,11 @@ Suggest Anywhere is an Android keyboard that turns what’s on screen into somet
 
 ## Watch it work
 
-![Suggest Anywhere showing Firebase drafts in Gemini, then previewing, lengthening and inserting one](docs/media/s10e-gemini-v0.3.22.gif)
+![An empty Chrome search field on a platypus page. After Suggest, three cards appear about platypuses, monotremes and echidnas. One card opens for preview.](docs/media/screen-context-demo.gif)
 
-Suggest Anywhere uses the text in Gemini’s input field to generate three drafts with Firebase AI Logic. Pick a draft, make it longer, then insert it where you’re typing. [Still image of the suggestion cards](docs/media/s10e-gemini-v0.3.22.png)
+In Chrome, open a page, turn on **Use screen**, then tap **Suggest** with the search field still empty. Firebase AI Logic uses the visible page to draft three ideas about platypuses, monotremes and echidnas. Pick one to preview it.
+
+[See suggestions from typed text in Gemini](docs/media/s10e-gemini-v0.3.22.gif).
 
 ## What you can do
 
