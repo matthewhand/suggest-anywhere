@@ -35,6 +35,7 @@ kotlin {
 dependencies {
     implementation("androidx.core:core:1.13.1")
     implementation("com.google.firebase:firebase-ai:18.2.0")
+    implementation("com.google.firebase:firebase-ai-ondevice:16.0.0-beta08")
     implementation("io.ktor:ktor-client-core-jvm:3.2.4")
     implementation("com.google.firebase:firebase-appcheck-debug:20.0.0")
     implementation("com.google.code.gson:gson:2.13.2")

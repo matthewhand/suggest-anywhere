@@ -89,6 +89,7 @@ class TestSetupActivity : Activity() {
             KeyboardTour.replay(this); info.text = "Tour ready for the next time the keyboard opens"
         }
         action("Switch keyboard") { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
+        action("Try on-device suggestions") { startActivity(Intent(this, NanoDraftActivity::class.java)) }
         heading("Cloud and privacy",18f)
         layout.addView(toggle)
         action("Check local config") { info.text = cloud.localConfigStatus() }

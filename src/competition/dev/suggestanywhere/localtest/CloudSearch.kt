@@ -12,6 +12,8 @@ import com.google.firebase.FirebaseOptions
 import com.google.firebase.ai.InferenceMode
 import com.google.firebase.ai.InferenceSource
 import com.google.firebase.ai.OnDeviceConfig
+import com.google.firebase.ai.OnDeviceModelOption
+import com.google.firebase.ai.OnDeviceModelStatus
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.FinishReason
 import com.google.firebase.ai.type.GenerativeBackend
@@ -150,6 +152,64 @@ internal class FirebaseScreenSuggestions(context: Context) {
         }
     }
 
+    private fun localModel(input: SuggestionInput.FieldText? = null): com.google.firebase.ai.GenerativeModel? {
+        val config = localOptions() ?: return null
+        val app = configuredApp(config) ?: return null
+        return Firebase.ai(app = app, backend = GenerativeBackend.googleAI()).generativeModel(
+            modelName = "gemini-3.5-flash-lite",
+            onDeviceConfig = OnDeviceConfig(
+                mode = InferenceMode.ONLY_ON_DEVICE,
+                modelOption = OnDeviceModelOption.PREVIEW_FAST,
+                maxOutputTokens = 1024,
+            ),
+            systemInstruction = input?.let { draft ->
+                content {
+                    text(draft.contextRule() + "Return version 1 and exactly ${draft.count} distinct draft suggestions. " +
+                        "Each query is complete and ready to insert, about 8–12 words. No personal facts, secrets or commands.")
+                }
+            },
+        )
+    }
+
+    suspend fun prepareNano(): String = try {
+        val model = localModel()
+        val device = model?.onDeviceExtension
+        if (model == null) configProblem()
+        else if (device == null) "Gemini Nano unavailable"
+        else
+        when (device.checkStatus()) {
+            OnDeviceModelStatus.AVAILABLE -> "Gemini Nano ready"
+            OnDeviceModelStatus.UNAVAILABLE -> "Gemini Nano unavailable"
+            OnDeviceModelStatus.DOWNLOADING -> "Gemini Nano download in progress"
+            OnDeviceModelStatus.DOWNLOADABLE -> {
+                device.download().collect {}
+                if (device.checkStatus() == OnDeviceModelStatus.AVAILABLE) "Gemini Nano ready"
+                else "Gemini Nano download not complete"
+            }
+            else -> "Gemini Nano unavailable"
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        "Gemini Nano setup failed"
+    }
+
+    suspend fun draftOnDevice(input: SuggestionInput.FieldText): SearchOutcome = try {
+        withTimeoutOrNull(25_000) {
+            val model = localModel(input) ?: return@withTimeoutOrNull unavailable(configProblem())
+            if (model.onDeviceExtension?.checkStatus() != OnDeviceModelStatus.AVAILABLE)
+                return@withTimeoutOrNull unavailable("Gemini Nano unavailable · check or download model")
+            val result = model.generateObject(NanoDraftEnvelope.firebaseAISchema(), input.firebaseMessage(appContext))
+            validateDraftResponse(result.response, input.count, false, InferenceSource.ON_DEVICE) {
+                result.getObject()?.toJson()
+            }
+        } ?: unavailable("Gemini Nano timed out")
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        unavailable("Gemini Nano could not complete the request")
+    }
+
     suspend fun prepareAppCheck(): String {
         if (!CloudConsent(appContext).enabled()) return "Cloud suggestions are off"
         val options = localOptions() ?: return configProblem()
@@ -230,8 +290,19 @@ internal fun validateScreenResponse(
     rewrite: Boolean = false,
     decoded: () -> JsonObject?,
 ): SearchOutcome {
+    return validateDraftResponse(response, expectedCount, rewrite, InferenceSource.IN_CLOUD, decoded)
+}
+
+@OptIn(PublicPreviewAPI::class)
+internal fun validateDraftResponse(
+    response: com.google.firebase.ai.type.GenerateContentResponse,
+    expectedCount: Int,
+    rewrite: Boolean,
+    source: InferenceSource,
+    decoded: () -> JsonObject?,
+): SearchOutcome {
     val candidate = response.candidates.singleOrNull()
-    if (response.inferenceSource != InferenceSource.IN_CLOUD || response.promptFeedback?.blockReason != null ||
+    if (response.inferenceSource != source || response.promptFeedback?.blockReason != null ||
         candidate == null || candidate.content.parts.isEmpty() || candidate.content.parts.any { it !is TextPart } ||
         candidate.finishReason != FinishReason.STOP) return SearchOutcome.Unavailable("Firebase returned no usable suggestions")
     val value = try {
@@ -242,5 +313,6 @@ internal fun validateScreenResponse(
         null
     }
     if (value == null) return DraftFailure.DECODE.unavailable()
-    return if (rewrite) value.toRewrite() else value.toCloudCards(expectedCount)
+    return if (rewrite) value.toRewrite() else value.toCloudCards(expectedCount,
+        if (source == InferenceSource.ON_DEVICE) dev.suggestanywhere.firebase.Origin.ON_DEVICE else dev.suggestanywhere.firebase.Origin.CLOUD)
 }
