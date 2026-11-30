@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.env
+.env.*
+*.jks
+*.p12
+*.keystore
+google-services.json
+competition-firebase.json
+__pycache__/
+*.pyc

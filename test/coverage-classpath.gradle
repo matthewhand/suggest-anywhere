@@ -1,0 +1,38 @@
+// Resolve only this application's runtime graph. Preserve Kotlin module metadata from the original AARs.
+allprojects {
+    plugins.withId('com.android.application') {
+        tasks.register('writeCoverageClasspath') {
+            def artifacts = configurations.named('debugRuntimeClasspath').get()
+            inputs.files(artifacts)
+            def destination = layout.buildDirectory.dir('qa/classpath')
+            outputs.dir(destination)
+            doLast {
+                def directory = destination.get().asFile
+                directory.mkdirs()
+                def runtime = []
+                artifacts.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+                    def file = artifact.file
+                    if (file.name.endsWith('.jar')) {
+                        runtime.add(file.absolutePath)
+                    } else if (file.name.endsWith('.aar')) {
+                        def id = artifact.moduleVersion.id
+                        def target = new File(directory, id.group + '/' + id.name + '/' + id.version)
+                        target.mkdirs()
+                        new java.util.zip.ZipFile(file).withCloseable { archive ->
+                            archive.entries().findAll {
+                                it.name == 'classes.jar' || it.name ==~ /libs\/[^\/]+\.jar/
+                            }.each { entry ->
+                                def jar = new File(target, entry.name.replace('/', '-'))
+                                archive.getInputStream(entry).withCloseable { source ->
+                                    jar.withOutputStream { output -> output << source }
+                                }
+                                runtime.add(jar.absolutePath)
+                            }
+                        }
+                    }
+                }
+                new File(directory, 'runtime.txt').text = runtime.join('\n') + '\n'
+            }
+        }
+    }
+}

@@ -1,0 +1,3 @@
+<resources>
+    <style name="SuggestAnywhereTheme" parent="@android:style/Theme.Material.Light.NoActionBar" />
+</resources>
