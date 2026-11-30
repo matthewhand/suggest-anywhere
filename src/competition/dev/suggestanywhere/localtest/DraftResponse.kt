@@ -106,7 +106,7 @@ private fun JsonObject.longerVariants(canonical: String): List<String> {
 private fun preview(text: String) = if (text.sizeInCodePoints() <= PREVIEW_SIZE) text
     else text.substring(0, text.offsetByCodePoints(0, PREVIEW_SIZE - 1)).trimEnd() + "…"
 
-internal fun JsonObject.toCloudCards(expectedCount: Int = 3): SearchOutcome {
+internal fun JsonObject.toCloudCards(expectedCount: Int = 3, origin: Origin = Origin.CLOUD): SearchOutcome {
     val version = this["version"] as? JsonPrimitive
     if (version == null || version.isString || version.intOrNull != 1) return DraftFailure.VERSION.unavailable()
     val rows = this["suggestions"] as? JsonArray
@@ -128,7 +128,7 @@ internal fun JsonObject.toCloudCards(expectedCount: Int = 3): SearchOutcome {
             draft, longer.firstOrNull() ?: draft, longer.drop(1))
     }
     val previewCounts = cards.groupingBy { it.teaser.comparisonKey() }.eachCount()
-    return SearchOutcome.Ready(Origin.CLOUD, cards.mapIndexed { index, card ->
+    return SearchOutcome.Ready(origin, cards.mapIndexed { index, card ->
         if (previewCounts.getValue(card.teaser.comparisonKey()) == 1) card else {
             // Drafts sharing a long opening get a numbered excerpt from the end. Insert always uses the full draft.
             val tailSize = minOf(PREVIEW_SIZE - 5, card.query.sizeInCodePoints())

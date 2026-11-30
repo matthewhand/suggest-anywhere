@@ -26,6 +26,12 @@ In this real Android capture from v0.3.22, Suggest Anywhere used text from Gemin
 2. Open **Suggest Anywhere** and use **Keyboard settings** to enable it as an input method. Focus a regular editable field and select it from the Android keyboard picker.
 3. For generated drafts, follow [Connect your own Firebase project](docs/firebase-setup.md). Enable **Allow Firebase cloud suggestions**, check App Check, then tap **Suggest**. Open a card, adjust it if you like, and tap **Insert**.
 
+## Try on-device suggestions
+
+Open Suggest Anywhere settings and choose **Try on-device suggestions**. Use **Check or download Gemini Nano** to prepare the preview model through Android AICore, then tap **Get suggestions**. This foreground, text-only path uses Firebase AI Logic. It labels a result as on-device only after the SDK confirms local inference and the app receives the requested number of usable drafts.
+
+The app does not capture the display on this screen. It can retry once in Firebase cloud only if cloud suggestions are already enabled and you select the separate fallback checkbox. If that happens, the result is labeled **Firebase · cloud fallback**. The keyboard used inside other apps retains its existing cloud and screen-sharing controls.
+
 ## What goes to Firebase
 
 Cloud suggestions start off. A normal Suggest request sends your saved instruction together with bounded field text when available. A blank field sends the instruction for starter drafts. When screen sharing is active, the request sends a fresh display image with the instruction. **Use screen** requests full-display sharing through Android’s consent dialog. Other apps and notifications can be visible. The keyboard samples on demand, holds frames in memory and releases sharing when you or Android stop it.
@@ -46,4 +52,4 @@ The first build resolves dependencies from Google Maven, Maven Central and the G
 
 ## Verified and planned
 
-The S10e footage above verifies v0.3.22’s live field-text path. An earlier build separately demonstrated screen-grounded Firebase drafts and insertion in Chrome. The offline Android and core tests cover the configurable count, cloud rewrite and dictation paths with synthetic results. An on-device suggestion model and production App Check attestation remain future work.
+The footage above shows v0.3.22’s live Firebase cloud field-text path. An earlier build separately demonstrated screen-grounded Firebase drafts and insertion in Chrome. Offline tests cover the configurable count, cloud rewrite, dictation and on-device routing guards. Production App Check attestation remains future work.

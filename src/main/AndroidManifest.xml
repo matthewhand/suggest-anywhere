@@ -11,6 +11,7 @@
     <application android:allowBackup="false" android:debuggable="true" android:label="@string/app_name"
         android:theme="@style/SuggestAnywhereTheme" android:usesCleartextTraffic="false">
         <provider android:name="com.google.firebase.provider.FirebaseInitProvider" tools:node="remove" />
+        <activity android:name="dev.suggestanywhere.localtest.NanoDraftActivity" android:exported="false" />
         <activity android:name="dev.suggestanywhere.localtest.TestSetupActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
