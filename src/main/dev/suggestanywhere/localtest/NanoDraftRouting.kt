@@ -2,6 +2,10 @@ package dev.suggestanywhere.localtest
 
 import dev.suggestanywhere.firebase.Origin
 
+/**
+ * Accept a complete local batch or request cloud once if the caller still permits it.
+ * A foreground/lifecycle change invalidates both a fallback and any result for the old request.
+ */
 internal suspend fun draftLocalFirst(
     count: Int,
     allowCloud: () -> Boolean,
@@ -23,6 +27,7 @@ internal suspend fun draftLocalFirst(
         result is SearchOutcome.Unavailable) result else SearchOutcome.Unavailable("Cloud returned no usable suggestions")
 }
 
+// This is a final routing guard; provider-specific parsing performs stricter validation.
 private fun SearchOutcome.isComplete(origin: Origin, count: Int): Boolean =
     this is SearchOutcome.Ready && this.origin == origin && suggestions.size == count &&
         suggestions.all { it.query.isNotBlank() } &&

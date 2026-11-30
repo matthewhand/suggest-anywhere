@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.view.WindowManager
 
+/** Runs the Android recognizer for one IME request; the originating IME owns insertion of its result. */
 class FieldDictationActivity : Activity() {
     private val id get() = intent.getLongExtra(VoiceRecognition.EXTRA_REQUEST, -1L)
     private var launched = false

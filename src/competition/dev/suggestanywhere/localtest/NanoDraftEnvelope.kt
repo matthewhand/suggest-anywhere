@@ -16,6 +16,10 @@ data class NanoDraftRow(
     companion object
 }
 
+/**
+ * A typed schema is required by on-device generateObject. The schema models the
+ * allowed count range; the response validator checks the exact requested count.
+ */
 @Serializable
 @Generable
 data class NanoDraftEnvelope(
@@ -26,6 +30,7 @@ data class NanoDraftEnvelope(
     companion object
 }
 
+/** Adapt Nano cards to the existing validator instead of maintaining a second set of draft rules. */
 internal fun NanoDraftEnvelope.toJson() = buildJsonObject {
     put("version", version)
     putJsonArray("suggestions") { suggestions.forEach { row -> addJsonObject { put("query", row.query) } } }

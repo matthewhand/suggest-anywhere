@@ -24,6 +24,10 @@ import dev.suggestanywhere.firebase.EditorText
 import dev.suggestanywhere.firebase.Origin
 import kotlinx.coroutines.*
 
+/**
+ * Owns suggestions and capture leases on the IME main thread. A request with pixels, text or cards
+ * cannot move to a new editor session, even when Android reports the same package and field ID.
+ */
 class LocalTestKeyboard : InputMethodService() {
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -43,6 +47,7 @@ class LocalTestKeyboard : InputMethodService() {
     private val cloud by lazy { FirebaseScreenSuggestions(this) }
     internal var requestSuggestions: suspend (SuggestionInput, () -> Boolean) -> SearchOutcome =
         { input, stillCurrent -> cloud.request(input, stillCurrent) }
+    // Local editor tracking also supports Return; only app-policy-approved sessions own suggestions.
     private var session: EditorSession? = null
     private var localEditor: EditorSession? = null
     private var boundInfo: EditorInfo? = null
@@ -306,6 +311,10 @@ class LocalTestKeyboard : InputMethodService() {
         main.removeCallbacks(timeout)
         main.postDelayed(timeout, (capture.expires - SystemClock.elapsedRealtime()).coerceAtLeast(1))
     }
+    /**
+     * A capture tap can survive the system picker without pixels. Suggest with existing sharing
+     * [sendTo] requires the same live editor and projection throughout and grabs a fresh frame.
+     */
     private fun captureWindow(sendTo: EditorSession? = null) {
         val from = current() ?: return
         val requestedCount = count.read()
@@ -378,6 +387,7 @@ class LocalTestKeyboard : InputMethodService() {
         render()
     }
 
+    /** Reads bounded cursor context, then rechecks the editor and consent before taking a send lease. */
     private fun suggestFromField(destination: EditorSession, instruction: String? = null) {
         val sharing = ActiveProjection.driver
         if (quota.remaining() > 0 || current() !== destination || (sharing != null && instruction == null) || !consent.enabled()) return
@@ -448,6 +458,7 @@ class LocalTestKeyboard : InputMethodService() {
         rewriteCache.clear()
     }
 
+    /** A rewrite reply can update only the selected card, source text and editor that requested it. */
     private fun rewrite(card: SearchSuggestion, option: RewriteOption) {
         val editor = current() ?: return
         val instruction = option.instruction ?: return
@@ -503,6 +514,7 @@ class LocalTestKeyboard : InputMethodService() {
                 if (before?.length == count && after?.length == 0) SentenceSpacing.join(before, draft) else draft
             } catch (_: RuntimeException) { draft }
         } else draft
+        // Reading adjacent text calls the host. Revalidate immediately before consuming the insert.
         if (selected !== card || body(card) != draft || pendingRewrite != null || current() !== destination || position != caret || !consent.enabled() ||
             !capture.consumeInsert(destination)) return
         reset("")
@@ -531,6 +543,7 @@ class LocalTestKeyboard : InputMethodService() {
         return ReturnAction("Return · $label", id)
     }
 
+    /** Return ends pending suggestion work, then rechecks the host's current action before invoking it. */
     private fun pressReturn(editor: EditorSession, action: ReturnAction) {
         fun stillCurrent() = currentLocalEditor() === editor && boundInfo?.let(::returnAction) == action
         if (!stillCurrent()) return

@@ -15,6 +15,7 @@ class NanoDraftActivity : Activity() {
     private var foreground = false
 
     override fun onResume() { super.onResume(); foreground = true }
+    // AICore runs with this app in front; leaving also revokes any pending cloud retry.
     override fun onPause() { foreground = false; pending?.cancel(); super.onPause() }
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
@@ -69,6 +70,7 @@ class NanoDraftActivity : Activity() {
             if (prompt.isBlank()) { result.text = "Enter some draft context first"; return@setOnClickListener }
             val count = countSetting.read()
             val input = SuggestionInput.FieldText(prompt, count = count)
+            // Snapshot the per-request choice, but recheck the global consent at dispatch.
             val fallback = useCloud.isChecked
             begin("Trying Gemini Nano on this device…") {
                 val outcome = draftLocalFirst(

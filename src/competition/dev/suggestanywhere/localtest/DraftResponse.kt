@@ -44,6 +44,7 @@ internal enum class DraftFailure {
 
 private fun JsonElement?.stringValue(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 private fun String.sizeInCodePoints() = codePointCount(0, length)
+// Normalize for duplicate detection without altering the original text offered for insertion.
 private fun String.comparisonKey() = Normalizer.normalize(this, Normalizer.Form.NFKC)
     .lowercase(Locale.ROOT).filterNot { Character.getType(it) == Character.FORMAT.toInt() }
     .replace(Regex("[\\p{Z}\\s]+"), " ").trim()
@@ -106,6 +107,10 @@ private fun JsonObject.longerVariants(canonical: String): List<String> {
 private fun preview(text: String) = if (text.sizeInCodePoints() <= PREVIEW_SIZE) text
     else text.substring(0, text.offsetByCodePoints(0, PREVIEW_SIZE - 1)).trimEnd() + "…"
 
+/**
+ * Reject an entire batch if any base draft is unusable or duplicated. Optional length
+ * variants may be omitted without invalidating a complete set of base drafts.
+ */
 internal fun JsonObject.toCloudCards(expectedCount: Int = 3, origin: Origin = Origin.CLOUD): SearchOutcome {
     val version = this["version"] as? JsonPrimitive
     if (version == null || version.isString || version.intOrNull != 1) return DraftFailure.VERSION.unavailable()
