@@ -2,6 +2,7 @@ package dev.suggestanywhere.localtest
 
 import android.view.ContextThemeWrapper
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -39,12 +40,15 @@ class SuggestionModePickerTest {
             assertTrue("title and radio must not overlap", radio.left - label.right >= dp(8))
             val selected = mode == SuggestionMode.REWRITE_CLIPBOARD
             assertEquals(selected, radio.isChecked)
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, row.importantForAccessibility)
             val info = row.createAccessibilityNodeInfo()
             assertEquals(mode.label, info.text.toString())
             assertTrue(info.isCheckable)
             assertEquals(selected, info.isChecked)
             assertTrue(info.isClickable)
-            row.performClick()
+            assertEquals(RadioButton::class.java.name, info.className.toString())
+            assertTrue(info.actionList.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK))
+            assertTrue(row.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
         }
         assertEquals(SuggestionMode.entries.toList(), choices)
     }

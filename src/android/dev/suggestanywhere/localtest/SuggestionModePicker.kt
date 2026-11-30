@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
@@ -71,6 +72,7 @@ internal fun createSuggestionModePickerContent(
             background = attrs.getDrawable(0)
             attrs.recycle()
             isFocusable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             setOnClickListener { onSelected(mode) }
             accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
@@ -79,6 +81,14 @@ internal fun createSuggestionModePickerContent(
                     info.text = mode.label
                     info.isCheckable = true
                     info.isChecked = checked
+                    // This is a single interactive row, not the decorative radio child.
+                    info.isClickable = host.isClickable
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+                }
+
+                override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+                    if (action == AccessibilityNodeInfo.ACTION_CLICK) return host.performClick()
+                    return super.performAccessibilityAction(host, action, args)
                 }
             }
         }

@@ -54,10 +54,13 @@ class NanoDraftActivityTest {
         fun allowFallback() {
             assertTrue(cloudChoiceEnabled)
             assertFalse(cloudChoiceChecked)
-            assertTrue(optIn.performClick())
+            assertTrue("Cloud fallback checkbox is clickable", optIn.isClickable)
+            // CompoundButton toggles even when View.performClick reports no OnClickListener.
+            optIn.performClick()
             assertTrue(cloudChoiceChecked)
         }
 
+        fun setContext(value: String) { editor.setText(value) }
         fun getSuggestions() { click(root, "Get suggestions"); idle() }
         fun idle() { shadowOf(Looper.getMainLooper()).idle() }
         fun pause() { controller.pause(); paused = true }
@@ -106,6 +109,24 @@ class NanoDraftActivityTest {
             assertTrue(screen.cloudInputs.isEmpty())
             assertEquals("Unsupported fixture", screen.status)
         }
+    }
+
+    @Test fun blankContextDoesNotCallEitherBackendEvenWithFallbackOptedIn() = open().use { screen ->
+        screen.allowFallback()
+        screen.setContext("   ")
+        screen.getSuggestions()
+        assertTrue(screen.localInputs.isEmpty())
+        assertTrue(screen.cloudInputs.isEmpty())
+        assertEquals("Enter some draft context first", screen.status)
+    }
+
+    @Test fun cloudOriginFromLocalAdapterCannotLookLikeAnOnDeviceResult() = open().use { screen ->
+        screen.local = { result(Origin.CLOUD, "Mislabelled fixture response") }
+        screen.getSuggestions()
+        assertOneLocal(screen)
+        assertTrue(screen.cloudInputs.isEmpty())
+        assertEquals("Gemini Nano returned no usable suggestions", screen.status)
+        assertFalse(screen.status.contains("Mislabelled fixture response"))
     }
 
     @Test fun explicitFallbackSendsSameInputOnceAndLabelsOnlyCloudResult() = open().use { screen ->

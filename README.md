@@ -25,7 +25,7 @@ The reply field starts empty. With **Use screen** on, Firebase AI Logic reads th
 - **Choose how many drafts you see.** Set **Suggestion count** to 1–5. The default is three. **Shorter** and **Longer** step through versions that came back with the draft. Changes in length use the versions already in memory.
 - **Steer the writing.** Edit your prompt or choose a recent instruction. Advanced settings expose the generation template. Choose one rewrite pair in Settings; both variants come back with the original suggestions, so switching between them does not send another request.
 - **Rewrite text you choose.** Use the separate mode picker to rewrite copied text or a selection. **Use screen** remains a separate, optional source of context in the keyboard.
-- **Open the keyboard picker from the edge.** Enable the optional floating switcher in Settings and approve Android’s overlay permission. Drag it to either edge or touch and hold to tuck it away.
+- **Open the keyboard picker from the edge.** Enable the optional floating switcher in Settings and approve Android’s overlay permission. Drag it into either edge to tuck it away, then swipe the tab inward to bring it back.
 - **Dictate directly when you want to.** Enable **Show dictation button** to add a separate keyboard mic. Android speech recognition inserts its final transcript verbatim in the original eligible field. This works with cloud suggestions off. Your speech provider may process audio online.
 - **Switch keyboards any time.** Tap the bubble button to turn the shortcut on or off. Hold it to try switching back to the previous keyboard, with the Android picker as a fallback.
 

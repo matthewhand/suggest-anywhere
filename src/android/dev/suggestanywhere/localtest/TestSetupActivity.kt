@@ -152,7 +152,7 @@ class TestSetupActivity : Activity() {
         }
         floatingToggle = floating
         checkbox(floating)
-        group.addView(detail("Drag to either edge. Touch and hold to tuck it away."))
+        group.addView(detail("Drag into either edge to tuck it away. Swipe the tab inward to bring it back."))
         action("Replay keyboard tour") {
             KeyboardTour.replay(this); info.text = "Tour ready for the next time the keyboard opens"
         }
