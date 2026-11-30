@@ -11,8 +11,8 @@ internal object KeyboardTour {
         "Suggest" to "Generate drafts. Choose a draft to preview it.",
         "Screen capture" to "Optionally share your screen with Android’s permission. Suggest uses a fresh image while sharing.",
         "Return" to "Insert a newline in a multiline field or use the action offered by a single-line field.",
-        "Edit prompt" to "Steer the tone and wording. Type an instruction or use the microphone.",
-        "Switch keyboard" to "Tap for the keyboard picker. Hold to switch back to the previous keyboard."
+        "Settings" to "Find Suggestion prompts at the top of Settings. Hold this key to open the prompt directly.",
+        "Floating keyboard switcher" to "Tap to turn the floating shortcut on or off. Hold here for the previous keyboard or Android picker."
     )
     private fun prefs(context: Context) = context.getSharedPreferences("keyboard_tour", Context.MODE_PRIVATE)
     fun replay(context: Context) = prefs(context).edit().remove("offered").apply()
