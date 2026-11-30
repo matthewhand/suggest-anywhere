@@ -8,9 +8,9 @@ Suggest Anywhere is an Android keyboard that turns what’s on screen into somet
 
 ## Watch it work
 
-![An empty Chrome search field on a platypus page. After Suggest, three cards appear about platypuses, monotremes and echidnas. One card opens for preview.](docs/media/screen-context-demo.gif)
+![A rainy-day picnic message asks for an indoor spot near the station. With screen sharing on, Suggest Anywhere offers three replies, then inserts the café suggestion into the empty reply field.](docs/media/screen-context-picnic.gif)
 
-In Chrome, open a page, turn on **Use screen**, then tap **Suggest** with the search field still empty. Firebase AI Logic uses the visible page to draft three ideas about platypuses, monotremes and echidnas. Pick one to preview it.
+The reply field starts empty. With **Use screen** on, Firebase AI Logic reads the sample message and suggests places to meet indoors. Pick a draft, preview it, then tap **Insert**.
 
 [See suggestions from typed text in Gemini](docs/media/s10e-gemini-v0.3.22.gif).
 
