@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.text.InputType
 import android.view.View
 import android.view.Gravity
+import android.view.KeyEvent
 import android.widget.HorizontalScrollView
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -58,6 +59,8 @@ class LocalTestKeyboard : InputMethodService() {
     private var selected: SearchSuggestion? = null
     private var length = 1
     private var suggestionMode = SuggestionMode.SUGGEST
+    private var modePickerOpen = false
+    private var modeBackPressed = false
     private var selectedSource: String? = null
     private var previewVariant: Int? = null
     private var rewritten: String? = null
@@ -250,6 +253,8 @@ class LocalTestKeyboard : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        modePickerOpen = false
+        modeBackPressed = false
         bind(attribute, true)
         render()
     }
@@ -266,7 +271,29 @@ class LocalTestKeyboard : InputMethodService() {
         scheduleVoicePrompt()
     }
 
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && modePickerOpen) {
+            modeBackPressed = true
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && modeBackPressed) {
+            modeBackPressed = false
+            if (!event.isCanceled && modePickerOpen) {
+                modePickerOpen = false
+                render()
+            }
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
     private fun hidden() {
+        modePickerOpen = false
+        modeBackPressed = false
         tourStep = null
         voice?.returning = true
         capture.hide()
@@ -302,6 +329,7 @@ class LocalTestKeyboard : InputMethodService() {
     }
 
     private fun reset(message: String) {
+        modePickerOpen = false
         val pending = request
         request = null
         if (pending != null) ScreenCaptureResult.cancel(pending)
@@ -404,7 +432,12 @@ class LocalTestKeyboard : InputMethodService() {
 
     /** Choosing a mode is local-only; only the main action may read a source. */
     internal fun chooseSuggestionMode(next: SuggestionMode) {
-        if (suggestionMode == next) return
+        val wasOpen = modePickerOpen
+        modePickerOpen = false
+        if (suggestionMode == next) {
+            if (wasOpen) render()
+            return
+        }
         suggestionMode = next
         clearVoice()
         reset("")
@@ -702,9 +735,18 @@ class LocalTestKeyboard : InputMethodService() {
             true
         }
         val mode = suggestionMode
+        val modeEditor = current()
+        val mayPickMode = modeEditor != null && !busy && spoken == null && tourStep == null
+        if (!mayPickMode) modePickerOpen = false
         colors.tool(row, 1, modeIcon(mode), "Suggestion mode: ${suggestionAction(mode)}",
-            !busy && spoken == null && tourStep == null, owner = mode) {
-            showSuggestionModePicker(row.getChildAt(1), mode, ::chooseSuggestionMode)
+            mayPickMode, active = modePickerOpen, owner = mode) {
+            if (modeEditor != null && current() === modeEditor) {
+                modePickerOpen = !modePickerOpen
+                render()
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            row.getChildAt(1).stateDescription = if (modePickerOpen) "Choices expanded" else "Choices collapsed"
         }
         colors.tool(row, 2, ToolIcon.GEAR, "Settings", !busy && spoken == null, owner = destination) {
             open(TestSetupActivity::class.java)
@@ -763,6 +805,17 @@ class LocalTestKeyboard : InputMethodService() {
         if (destination == null) {
             val pkg = boundInfo?.packageName
             label(if (pkg != null && !appPolicy.allows(pkg)) "Suggestions are off for this app" else "Suggestions unavailable for this editor")
+            return
+        }
+        if (modePickerOpen && modeEditor != null) {
+            lateinit var picker: LinearLayout
+            picker = createSuggestionModePickerContent(this, mode) { next ->
+                if (modePickerOpen && picker.parent === layout && current() === modeEditor) {
+                    chooseSuggestionMode(next)
+                }
+            }
+            layout.addView(picker)
+            (layout.parent as? ScrollView)?.scrollTo(0, 0)
             return
         }
         if (spoken != null) {
