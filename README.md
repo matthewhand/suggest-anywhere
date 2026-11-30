@@ -10,7 +10,7 @@ Suggest Anywhere is an Android keyboard that turns what’s on screen into somet
 
 ![Suggest Anywhere showing Firebase drafts in Gemini, then previewing, lengthening and inserting one](docs/media/s10e-gemini-v0.3.22.gif)
 
-In this real Android capture from v0.3.22, Suggest Anywhere used text from Gemini’s active input field to request three drafts through Firebase AI Logic. The GIF shows opening a draft, choosing its longer version, and inserting it into the field without sending. [Still image of the suggestion cards](docs/media/s10e-gemini-v0.3.22.png)
+Suggest Anywhere uses the text in Gemini’s input field to generate three drafts with Firebase AI Logic. Pick a draft, make it longer, then insert it where you’re typing. [Still image of the suggestion cards](docs/media/s10e-gemini-v0.3.22.png)
 
 ## What you can do
 
@@ -52,4 +52,4 @@ The first build resolves dependencies from Google Maven, Maven Central and the G
 
 ## Verified and planned
 
-The footage above shows v0.3.22’s live Firebase cloud field-text path. An earlier build separately demonstrated screen-grounded Firebase drafts and insertion in Chrome. Offline tests cover the configurable count, cloud rewrite, dictation and on-device routing guards. Production App Check attestation remains future work.
+Firebase cloud suggestions have been tested with text from the Gemini input field and with screen context in Chrome. Offline tests cover suggestion count, cloud rewrites, dictation and on-device routing. Production App Check attestation remains future work.
