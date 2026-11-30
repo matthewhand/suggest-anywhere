@@ -14,8 +14,8 @@ android {
         applicationId = "dev.suggestanywhere.competition"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.4.0"
+        versionCode = 28
+        versionName = "0.4.1"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
